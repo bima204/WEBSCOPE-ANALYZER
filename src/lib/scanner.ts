@@ -1106,6 +1106,7 @@ export async function runWebsiteScan(scanId: string, rawUrl: string): Promise<vo
       linkAudit,
       consoleErrorsCount: consoleErrors.length + pageErrors.length,
       seo,
+      contentSignals,
     });
 
     const parsedFinalHostname = new URL(finalUrl).hostname;
@@ -1136,6 +1137,7 @@ export async function runWebsiteScan(scanId: string, rawUrl: string): Promise<vo
       seo,
       consoleErrors,
       pageErrors,
+      contentSignals,
     });
 
     const weightAudit = analyzeWebsiteWeight({

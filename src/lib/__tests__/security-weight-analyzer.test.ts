@@ -126,3 +126,47 @@ test("analyzePassiveSecurity detects mixed content, weak cookies, and server/Wor
   assert.ok(result.exposedInfo.some((e) => e.includes("xmlrpc.php")));
   assert.ok(result.exposedInfo.some((e) => e.includes("REST API")));
 });
+
+test("analyzePassiveSecurity flags slot/defacement compromise indicators cleanly without false positives", () => {
+  const cleanSite = analyzePassiveSecurity({
+    finalUrl: "https://berita.example.org/",
+    headers: {
+      "strict-transport-security": "max-age=31536000",
+      "content-security-policy": "default-src 'self'",
+      "x-frame-options": "SAMEORIGIN",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    },
+    html: "<html><head><title>Portal Berita Resmi</title></head><body><h1>Berita Utama</h1><p>Pemerintah menindak tegas situs judi online di Indonesia.</p></body></html>",
+    wordPress: NON_WP,
+    cookies: [],
+    resourceUrls: [],
+    insecureFormActionsCount: 0,
+  });
+  assert.equal(cleanSite.compromiseIndicators, undefined);
+
+  const slotInjected = analyzePassiveSecurity({
+    finalUrl: "https://korban.example.org/",
+    headers: {},
+    html: "<html><head><title>Situs Slot Gacor Hari Ini Maxwin</title></head><body><h1>Daftar Slot Online</h1></body></html>",
+    wordPress: NON_WP,
+    cookies: [],
+    resourceUrls: [],
+    insecureFormActionsCount: 0,
+  });
+  assert.equal(slotInjected.compromiseIndicators?.detected, true);
+  assert.equal(slotInjected.riskLevel, "high_risk");
+  assert.ok(slotInjected.findings.some((f) => f.id === "compromise-indicator"));
+
+  const defaced = analyzePassiveSecurity({
+    finalUrl: "https://defaced.example.org/",
+    headers: {},
+    html: "<html><head><title>Hacked by UnknownTeam</title></head><body><h1>Owned by X</h1></body></html>",
+    wordPress: NON_WP,
+    cookies: [],
+    resourceUrls: [],
+    insecureFormActionsCount: 0,
+  });
+  assert.equal(defaced.compromiseIndicators?.detected, true);
+  assert.match(defaced.compromiseIndicators?.category ?? "", /Defacement/i);
+});

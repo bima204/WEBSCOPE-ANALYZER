@@ -143,3 +143,25 @@ test("buildReportPdfHtml renders report data, multiple screenshots, and escapes 
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
   assert.equal(html.includes("<script>alert(1)</script>"), false);
 });
+
+test("buildReportPdfHtml renders clean failed-domain diagnosis and strips ANSI codes", () => {
+  const failedReport: ScanReport = {
+    ...sampleReport,
+    id: "failed-1",
+    url: "https://lazismuklaten.com/",
+    finalUrl: "https://lazismuklaten.com/",
+    hostname: "lazismuklaten.com",
+    status: "failed",
+    stage: "failed",
+    stageMessage: "Analisis gagal.",
+    httpStatus: undefined,
+    healthScore: undefined,
+    error: `page.goto: net::ERR_CONNECTION_TIMED_OUT at https://lazismuklaten.com/ Call log: ${String.fromCharCode(27)}[2m - navigating${String.fromCharCode(27)}[22m`,
+  };
+
+  const html = buildReportPdfHtml(failedReport);
+  assert.ok(html.includes("CONNECTION TIMED OUT"));
+  assert.ok(html.includes("Server Website Tidak Merespons"));
+  assert.ok(html.includes("Langkah Penanganan yang Disarankan"));
+  assert.equal(html.includes("[2m"), false);
+});

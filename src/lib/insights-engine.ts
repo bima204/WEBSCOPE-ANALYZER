@@ -1,3 +1,4 @@
+import type { SiteContentSignals } from "@/lib/site-classifier";
 import { formatArchitectureLabel } from "@/lib/tech-detector";
 import type {
   ButtonAuditSummary,
@@ -19,9 +20,9 @@ export function calculatePerformanceScore(metrics: Omit<PerformanceMetrics, "per
   }
 
   if (metrics.lcpMs !== null) {
-    if (metrics.lcpMs > 4000) score -= 28;
-    else if (metrics.lcpMs > 2500) score -= 14;
-    else if (metrics.lcpMs > 1500) score -= 5;
+    if (metrics.lcpMs > 4000) score -= 26;
+    else if (metrics.lcpMs > 2500) score -= 12;
+    else if (metrics.lcpMs > 1500) score -= 2;
   }
 
   if (metrics.loadTimeMs !== null) {
@@ -43,8 +44,10 @@ export function calculatePerformanceScore(metrics: Omit<PerformanceMetrics, "per
     score -= 15;
   }
 
-  if (metrics.totalTransferKb > 4096) score -= 10;
-  else if (metrics.totalTransferKb > 2048) score -= 5;
+  // Payload size penalty softened because weight has its own dedicated audit score
+  if (metrics.totalTransferKb > 12288) score -= 6;
+  else if (metrics.totalTransferKb > 8192) score -= 4;
+  else if (metrics.totalTransferKb > 4096) score -= 2;
 
   return Math.max(0, Math.min(100, Math.round(score)));
 }
@@ -55,6 +58,7 @@ export function calculateOverallHealthScore(params: {
   linkAudit: LinkAuditSummary;
   consoleErrorsCount: number;
   seo: SeoAndMetaSummary;
+  contentSignals?: SiteContentSignals;
 }): number {
   let score = params.performanceScore * 0.45 + 55;
 
@@ -79,6 +83,18 @@ export function calculateOverallHealthScore(params: {
   if (!params.seo.metaDescription) score -= 2;
   if (!params.seo.hasViewportMeta) score -= 1;
 
+  // Content & feature completeness penalty (up to 12 points)
+  // Prevents sparse/empty static pages from unfairly outscoring active, full-featured sites.
+  if (params.contentSignals) {
+    const c = params.contentSignals;
+    if (c.bodyTextSnippet.trim().length < 180) score -= 4;
+    if (params.seo.imagesTotal === 0) score -= 3;
+    const hasInteractiveFeature =
+      c.formCount > 0 || c.hasLoginOrAuth || c.hasCartOrCheckout || c.hasContactOrServices;
+    if (!hasInteractiveFeature) score -= 3;
+    if (!params.seo.hasCanonical || params.seo.h1Count === 0) score -= 2;
+  }
+
   return Math.max(0, Math.min(100, Math.round(score)));
 }
 
@@ -91,6 +107,7 @@ export function generateInsights(params: {
   seo: SeoAndMetaSummary;
   consoleErrors: string[];
   pageErrors: string[];
+  contentSignals?: SiteContentSignals;
 }): InsightItem[] {
   const insights: InsightItem[] = [];
 
@@ -223,6 +240,27 @@ export function generateInsights(params: {
       description: `Kekurangan: ${missing.join(", ")}.`,
       recommendation: "Lengkapi meta tags dan atribut alt pada gambar agar lebih ramah mesin pencari & screen reader.",
     });
+  }
+
+  // 7. Content & feature completeness
+  if (params.contentSignals) {
+    const c = params.contentSignals;
+    const gaps: string[] = [];
+    if (c.bodyTextSnippet.trim().length < 180) gaps.push("teks informasi halaman masih sangat minim");
+    if (params.seo.imagesTotal === 0) gaps.push("belum ada gambar/visual pendukung");
+    const hasInteractiveFeature =
+      c.formCount > 0 || c.hasLoginOrAuth || c.hasCartOrCheckout || c.hasContactOrServices;
+    if (!hasInteractiveFeature) gaps.push("minim fitur layanan/interaktif (form/login/kontak/donasi)");
+    if (gaps.length > 0) {
+      insights.push({
+        severity: "info",
+        category: "seo",
+        title: "Kelengkapan konten & fitur halaman masih terbatas",
+        description: `Terdeteksi: ${gaps.join(", ")}.`,
+        recommendation:
+          "Tambahkan informasi layanan yang lebih lengkap, visual pendukung, serta kanal aksi utama (form/kontak/donasi) agar website lebih informatif dan hidup.",
+      });
+    }
   }
 
   return insights;

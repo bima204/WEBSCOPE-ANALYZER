@@ -14,7 +14,7 @@ export async function GET(
     return NextResponse.json({ error: "Report tidak ditemukan." }, { status: 404 });
   }
 
-  if (scan.status !== "completed" && scan.status !== "blocked") {
+  if (scan.status === "queued" || scan.status === "running") {
     return NextResponse.json(
       { error: "PDF hanya tersedia setelah proses scan selesai." },
       { status: 409 }

@@ -2,7 +2,6 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  Activity,
   Clock,
   Globe,
   History,
@@ -144,8 +143,13 @@ export default function HomePage() {
       <header className="cyber-panel cyber-crosshair p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-[#d8ff00] text-black">
-              <Activity className="h-6 w-6 stroke-[2.5]" />
+            <div className="h-12 w-12 shrink-0 overflow-hidden border border-[#2a2f35] bg-[#0d0f0e]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/webscope-logo.jpeg"
+                alt="WebScope Analyzer Logo"
+                className="h-full w-full object-cover"
+              />
             </div>
             <div>
               <h1 className="font-mono-tech text-xl font-bold uppercase tracking-tight text-white">

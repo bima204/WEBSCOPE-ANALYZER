@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildLeaderboard } from "../leaderboard";
+import { buildLeaderboard, filterLeaderboardByQuery } from "../leaderboard";
+import {
+  buildLeaderboardPdfFilename,
+  buildLeaderboardPdfHtml,
+} from "../leaderboard-pdf-template";
 import type { ScanReport } from "@/types/scan";
 
 function makeScan(overrides: Partial<ScanReport>): ScanReport {
@@ -169,4 +173,33 @@ test("buildLeaderboard sorts by speed, security, weight, and filters WordPress v
   const onlyWp = buildLeaderboard(scans, { platform: "wordpress" });
   assert.equal(onlyWp.entries.length, 1);
   assert.equal(onlyWp.entries[0]?.report.hostname, "wp.org");
+});
+
+test("filterLeaderboardByQuery preserves original ranks and buildLeaderboardPdfHtml renders benchmark table", () => {
+  const scans: ScanReport[] = [
+    makeScan({ id: "a", hostname: "top.org", healthScore: 95 }),
+    makeScan({ id: "b", hostname: "second.org", healthScore: 70 }),
+  ];
+
+  const { entries, summary } = buildLeaderboard(scans, { sortBy: "health" });
+  const filtered = filterLeaderboardByQuery(entries, "second");
+
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0]?.rank, 2);
+
+  const html = buildLeaderboardPdfHtml({
+    entries,
+    summary,
+    sortBy: "health",
+    direction: "best",
+    platform: "all",
+  });
+
+  assert.ok(html.includes("Laporan Peringkat &amp; Top Skor Website Teranalisis"));
+  assert.ok(html.includes("top.org"));
+  assert.ok(html.includes("second.org"));
+  assert.ok(html.includes("PERINGKAT #1"));
+
+  const filename = buildLeaderboardPdfFilename("wordpress");
+  assert.match(filename, /^webscope-peringkat-wordpress-\d{4}-\d{2}-\d{2}\.pdf$/);
 });

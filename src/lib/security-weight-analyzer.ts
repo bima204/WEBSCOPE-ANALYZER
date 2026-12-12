@@ -1,4 +1,5 @@
 import type {
+  CompromiseIndicator,
   SecurityAuditSummary,
   SecurityCheckFinding,
   WebsiteWeightSummary,
@@ -136,6 +137,113 @@ function getHeader(headers: Record<string, string>, name: string): string {
     if (k.toLowerCase() === lower) return v;
   }
   return "";
+}
+
+const DEFACEMENT_PHRASES = [
+  "hacked by",
+  "defaced by",
+  "pwned by",
+  "owned by",
+  "touched by",
+  "greetz to",
+];
+
+const GAMBLING_SPAM_PHRASES = [
+  "slot gacor",
+  "slot online",
+  "judi online",
+  "judi slot",
+  "situs slot",
+  "daftar slot",
+  "togel online",
+  "bandar togel",
+  "toto slot",
+  "rtp live",
+  "maxwin",
+  "sbobet",
+  "depo pulsa",
+  "gacor hari ini",
+  "pragmatic play",
+  "pg soft",
+  "slot88",
+  "slot777",
+];
+
+function detectPassiveCompromise(html: string, finalUrl: string): CompromiseIndicator | undefined {
+  if (!html) return undefined;
+
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+  const descMatch =
+    html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1] ??
+    html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)?.[1] ??
+    "";
+  const h1Matches = Array.from(html.matchAll(/<h1[^>]*>([\s\S]*?)<\/h1>/gi))
+    .map((m) => m[1].replace(/<[^>]+>/g, " "))
+    .join(" ");
+
+  const headText = `${titleMatch} ${descMatch} ${h1Matches}`.toLowerCase();
+  const bodyPlain = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .toLowerCase();
+
+  const evidence: string[] = [];
+
+  // 1. Check defacement markers
+  for (const phrase of DEFACEMENT_PHRASES) {
+    if (headText.includes(phrase) || bodyPlain.includes(phrase)) {
+      evidence.push(`Teks defacement: "${phrase}"`);
+    }
+  }
+  if (evidence.length > 0) {
+    return {
+      detected: true,
+      category: "Indikasi Defacement (Perubahan Halaman Tidak Sah)",
+      evidence: evidence.slice(0, 4),
+      summaryPlain:
+        "Halaman website menampilkan teks khas defacement/peretasan. Tampilan kemungkinan telah diubah oleh pihak tidak berwenang.",
+    };
+  }
+
+  // 2. Check gambling/slot SEO spam injection
+  const headSpamHits = GAMBLING_SPAM_PHRASES.filter((p) => headText.includes(p));
+  const bodySpamHits = GAMBLING_SPAM_PHRASES.filter((p) => bodyPlain.includes(p));
+
+  if (headSpamHits.length >= 1 || bodySpamHits.length >= 2) {
+    const combined = Array.from(new Set([...headSpamHits, ...bodySpamHits]));
+    return {
+      detected: true,
+      category: "Indikasi Injeksi Konten Judi / Slot Spam",
+      evidence: combined.slice(0, 5).map((k) => `Kata kunci injeksi: "${k}"`),
+      summaryPlain:
+        "Terdeteksi kata kunci promosi judi/slot online disisipkan di halaman website (umumnya akibat celah plugin WordPress atau akun admin yang disusupi).",
+    };
+  }
+
+  // 3. Suspicious meta refresh redirecting to external unrelated domain
+  const metaRefresh = html.match(
+    /<meta[^>]+http-equiv=["']refresh["'][^>]+content=["'][^"']*url=([^"'\s>]+)/i
+  )?.[1];
+  if (metaRefresh && /^https?:\/\//i.test(metaRefresh)) {
+    try {
+      const targetHost = new URL(finalUrl).hostname.replace(/^www\./, "");
+      const redirectHost = new URL(metaRefresh).hostname.replace(/^www\./, "");
+      if (targetHost && redirectHost && targetHost !== redirectHost) {
+        return {
+          detected: true,
+          category: "Indikasi Redirect Eksternal Mencurigakan",
+          evidence: [`Meta-refresh mengarah ke domain lain: ${redirectHost}`],
+          summaryPlain:
+            "Halaman mengandung pengalihan otomatis (meta-refresh) ke domain eksternal yang berbeda, yang sering dipakai pada kasus penyusupan redirect spam.",
+        };
+      }
+    } catch {
+      // ignore malformed URL
+    }
+  }
+
+  return undefined;
 }
 
 export function analyzePassiveSecurity(params: {
@@ -329,12 +437,33 @@ export function analyzePassiveSecurity(params: {
     });
   }
 
-  const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
-  const riskLevel: SecurityAuditSummary["riskLevel"] =
-    clampedScore >= 80 ? "low_risk" : clampedScore >= 55 ? "medium_risk" : "high_risk";
+  const compromiseIndicators = detectPassiveCompromise(params.html, params.finalUrl);
+  if (compromiseIndicators?.detected) {
+    score -= 45;
+    findings.unshift({
+      id: "compromise-indicator",
+      severity: "high",
+      title: compromiseIndicators.category,
+      detail: compromiseIndicators.evidence.join(" • "),
+      impactPlain:
+        "Website berpotensi telah disusupi pihak luar sehingga menampilkan konten spam/peretasan, merusak kredibilitas lembaga, dan berisiko diblokir browser/Google.",
+      recommendation:
+        "Segera ganti password admin CMS/cPanel/hosting, audit file & plugin yang baru dimodifikasi, hapus kode injeksi/backdoor, atau pulihkan dari backup bersih.",
+    });
+  }
 
-  const riskLabel =
-    riskLevel === "high_risk"
+  const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+  const riskLevel: SecurityAuditSummary["riskLevel"] = compromiseIndicators?.detected
+    ? "high_risk"
+    : clampedScore >= 80
+      ? "low_risk"
+      : clampedScore >= 55
+        ? "medium_risk"
+        : "high_risk";
+
+  const riskLabel = compromiseIndicators?.detected
+    ? "TERINDIKASI PENYUSUPAN / RISIKO TINGGI"
+    : riskLevel === "high_risk"
       ? "RENTAN / RISIKO TINGGI"
       : riskLevel === "medium_risk"
         ? "CUKUP AMAN (PERLU PENGERASAN)"
@@ -343,8 +472,9 @@ export function analyzePassiveSecurity(params: {
   const highCount = findings.filter((f) => f.severity === "high").length;
   const medCount = findings.filter((f) => f.severity === "medium").length;
 
-  const plainExplanation =
-    riskLevel === "high_risk"
+  const plainExplanation = compromiseIndicators?.detected
+    ? `PERINGATAN DARURAT (${clampedScore}/100): ${compromiseIndicators.summaryPlain}`
+    : riskLevel === "high_risk"
       ? `Skor keamanan ${clampedScore}/100 (${riskLabel}). Ditemukan ${highCount} celah penting dan ${missingHeaders.length} proteksi header yang belum aktif—website lebih rentan terhadap penyadapan data atau sisipan script berbahaya.`
       : riskLevel === "medium_risk"
         ? `Skor keamanan ${clampedScore}/100 (${riskLabel}). Koneksi dasar sudah berjalan, tetapi masih ada ${medCount} proteksi penting (${missingHeaders.slice(0, 2).join(", ") || "pengamanan header/cookie"}) yang sebaiknya segera dipasang tim IT.`
@@ -358,6 +488,7 @@ export function analyzePassiveSecurity(params: {
     mixedContentCount: mixedResources.length,
     missingHeaders,
     exposedInfo,
+    compromiseIndicators,
     findings,
     plainExplanation,
   };

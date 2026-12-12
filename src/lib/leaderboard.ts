@@ -173,3 +173,16 @@ export function buildLeaderboard(
 
   return { entries, summary };
 }
+
+export function filterLeaderboardByQuery(
+  entries: LeaderboardEntry[],
+  query?: string
+): LeaderboardEntry[] {
+  const q = (query ?? "").trim().toLowerCase();
+  if (!q) return entries;
+  return entries.filter(
+    (e) =>
+      e.report.hostname.toLowerCase().includes(q) ||
+      (e.report.classification?.siteType.toLowerCase().includes(q) ?? false)
+  );
+}

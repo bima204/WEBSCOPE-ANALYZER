@@ -28,6 +28,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ScoreRing } from "@/components/ScoreRing";
+import { explainScanFailure } from "@/lib/scan-failure-explainer";
 import { deriveClientSummaryFromReport } from "@/lib/site-classifier";
 import { formatArchitectureLabel } from "@/lib/tech-detector";
 import type { ButtonIssueType, ScanReport, ScanStage } from "@/types/scan";
@@ -312,23 +313,104 @@ export function ReportView({
   }
 
   if (report.status === "failed") {
+    const failureInfo = explainScanFailure(report.error, report.url);
     return (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-6">
-        <div className="flex items-start gap-3">
-          <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-400" />
-          <div className="flex-1">
-            <h2 className="text-lg font-semibold text-rose-200">Scan Gagal: {report.url}</h2>
-            <p className="mt-1 text-sm text-rose-300/90">
-              {report.error ?? "Terjadi kesalahan tidak terduga."}
-            </p>
-            <button
-              onClick={() => onRescan(report.url)}
-              disabled={isSubmitting}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-rose-500/20 px-4 py-2 text-xs font-medium text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Coba Scan Ulang
-            </button>
+      <div className="space-y-5">
+        <div className="cyber-panel cyber-crosshair border-rose-500/50 p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex items-start gap-3">
+              <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-rose-400" />
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono-tech bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                    {failureInfo.categoryLabel}
+                  </span>
+                  <span className="font-mono-tech border border-zinc-700 bg-[#090b0d] px-2.5 py-0.5 text-[10px] text-zinc-300">
+                    {new Date(report.completedAt ?? report.createdAt).toLocaleString("id-ID")}
+                  </span>
+                </div>
+                <h2 className="font-mono-tech text-lg font-bold text-white">{report.url}</h2>
+                <p className="text-sm font-semibold text-rose-300">{failureInfo.headline}</p>
+              </div>
+            </div>
+
+            <div className="font-mono-tech flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleDownloadPdf()}
+                disabled={isDownloadingPdf}
+                className="inline-flex items-center gap-2 bg-[#d8ff00] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:bg-[#e4ff4d] disabled:opacity-50"
+              >
+                {isDownloadingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Download className="h-3.5 w-3.5" />
+                )}
+                {isDownloadingPdf ? "MEMBUAT PDF..." : "UNDUH PDF ↗"}
+              </button>
+              <a
+                href={`/api/scans/${report.id}/pdf?preview=1`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 border border-[#2a2f35] bg-[#090b0d] px-3.5 py-2.5 text-xs font-semibold uppercase text-zinc-200 transition hover:border-zinc-500 hover:text-white"
+              >
+                <FileText className="h-3.5 w-3.5 text-zinc-400" />
+                PREVIEW PDF
+              </a>
+              <button
+                type="button"
+                onClick={() => onRescan(report.url)}
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-2 border border-[#2a2f35] bg-[#090b0d] px-3.5 py-2.5 text-xs font-semibold uppercase text-zinc-200 transition hover:border-[#d8ff00] hover:text-[#d8ff00] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSubmitting ? "animate-spin" : ""}`} />
+                COBA SCAN ULANG
+              </button>
+            </div>
+          </div>
+
+          {pdfError ? (
+            <div className="font-mono-tech mt-3 border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-300">
+              [ERR] {pdfError}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="cyber-panel cyber-crosshair space-y-3 p-5">
+            <div className="font-mono-tech text-xs font-bold uppercase tracking-wider text-white">
+              {"//"} 01 PENJELASAN KENDALA &amp; DAMPAK LAYANAN
+            </div>
+            <p className="text-xs leading-relaxed text-zinc-200">{failureInfo.plainExplanation}</p>
+            <div className="border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs leading-relaxed text-rose-200">
+              <strong className="font-mono-tech uppercase">Dampak Layanan: </strong>
+              {failureInfo.impactPlain}
+            </div>
+            <div className="cyber-subcard p-3">
+              <div className="font-mono-tech text-[10px] font-bold uppercase text-zinc-400">
+                Log Teknis Pemeriksaan:
+              </div>
+              <div className="mt-1 font-mono text-[11px] break-words text-zinc-300">
+                {failureInfo.cleanTechnicalError}
+              </div>
+            </div>
+          </div>
+
+          <div className="cyber-panel cyber-crosshair space-y-3 p-5">
+            <div className="font-mono-tech flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
+              <Wrench className="h-4 w-4 text-[#d8ff00]" />
+              {"//"} 02 LANGKAH PENANGANAN TIM IT / HOSTING
+            </div>
+            <ul className="space-y-2.5 text-xs text-zinc-200">
+              {failureInfo.recommendations.map((rec, idx) => (
+                <li key={idx} className="cyber-subcard flex gap-2.5 p-3">
+                  <span className="font-mono-tech font-bold text-[#d8ff00]">
+                    [{String(idx + 1).padStart(2, "0")}]
+                  </span>
+                  <span className="leading-relaxed">{rec}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>
@@ -625,6 +707,36 @@ export function ReportView({
       {/* Tab Content */}
       {activeTab === "overview" && (
         <div className="space-y-5">
+          {report.securityAudit?.compromiseIndicators?.detected ? (
+            <div className="cyber-panel border-rose-500/70 bg-rose-500/10 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-mono-tech flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-300">
+                  <ShieldAlert className="h-4 w-4 text-rose-400" />
+                  <span>
+                    PERINGATAN DARURAT KEAMANAN:{" "}
+                    {report.securityAudit.compromiseIndicators.category}
+                  </span>
+                </div>
+                <span className="font-mono-tech bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                  INDIKASI PENYUSUPAN
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-zinc-100">
+                {report.securityAudit.compromiseIndicators.summaryPlain}
+              </p>
+              <div className="font-mono-tech mt-2.5 flex flex-wrap gap-1.5">
+                {report.securityAudit.compromiseIndicators.evidence.map((ev, i) => (
+                  <span
+                    key={i}
+                    className="border border-rose-500/40 bg-rose-500/20 px-2 py-0.5 text-[10px] text-rose-200"
+                  >
+                    {ev}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {/* Top Wide Row: Plain Client Report + Site Profile (Left 8 cols) & Screenshot Gallery (Right 4 cols) */}
           <div className="grid gap-5 xl:grid-cols-12 xl:items-start">
             <div className="space-y-4 xl:col-span-8">

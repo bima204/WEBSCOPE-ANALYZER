@@ -187,6 +187,13 @@ export interface SecurityCheckFinding {
   recommendation: string;
 }
 
+export interface CompromiseIndicator {
+  detected: boolean;
+  category: string;
+  evidence: string[];
+  summaryPlain: string;
+}
+
 export interface SecurityAuditSummary {
   score: number;
   riskLevel: "high_risk" | "medium_risk" | "low_risk";
@@ -195,6 +202,7 @@ export interface SecurityAuditSummary {
   mixedContentCount: number;
   missingHeaders: string[];
   exposedInfo: string[];
+  compromiseIndicators?: CompromiseIndicator;
   findings: SecurityCheckFinding[];
   plainExplanation: string;
 }

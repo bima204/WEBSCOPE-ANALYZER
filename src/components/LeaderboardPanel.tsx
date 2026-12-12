@@ -5,9 +5,12 @@ import {
   ArrowDownUp,
   ArrowUpRight,
   Award,
+  Download,
+  FileText,
   Gauge,
   Globe,
   HardDrive,
+  Loader2,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -16,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   buildLeaderboard,
+  filterLeaderboardByQuery,
   type LeaderboardDirection,
   type LeaderboardPlatformFilter,
   type LeaderboardSortKey,
@@ -63,21 +67,57 @@ export function LeaderboardPanel({
   const [direction, setDirection] = useState<LeaderboardDirection>("best");
   const [platform, setPlatform] = useState<LeaderboardPlatformFilter>("all");
   const [query, setQuery] = useState("");
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const { entries, summary } = useMemo(
     () => buildLeaderboard(scans, { sortBy, direction, platform }),
     [scans, sortBy, direction, platform]
   );
 
-  const visibleEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return entries;
-    return entries.filter(
-      (e) =>
-        e.report.hostname.toLowerCase().includes(q) ||
-        (e.report.classification?.siteType.toLowerCase().includes(q) ?? false)
-    );
-  }, [entries, query]);
+  const visibleEntries = useMemo(
+    () => filterLeaderboardByQuery(entries, query),
+    [entries, query]
+  );
+
+  const leaderboardPdfQuery = useMemo(() => {
+    const sp = new URLSearchParams({
+      sortBy,
+      direction,
+      platform,
+    });
+    if (query.trim()) sp.set("q", query.trim());
+    return sp.toString();
+  }, [sortBy, direction, platform, query]);
+
+  const handleDownloadLeaderboardPdf = async () => {
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/leaderboard/pdf?${leaderboardPdfQuery}`);
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setPdfError(data.error ?? "Gagal mengunduh laporan PDF peringkat.");
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const filename = match?.[1] ?? "webscope-peringkat.pdf";
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      setPdfError("Gagal menghubungi server saat membuat PDF peringkat.");
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
 
   const topThree = query.trim() === "" && direction === "best" ? visibleEntries.slice(0, 3) : [];
 
@@ -247,8 +287,40 @@ export function LeaderboardPanel({
                 className="font-mono-tech w-44 border border-[#2a2f35] bg-[#090b0d] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-zinc-600 focus:border-[#d8ff00] focus:outline-none"
               />
             </div>
+
+            {visibleEntries.length > 0 && (
+              <div className="font-mono-tech flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadLeaderboardPdf()}
+                  disabled={isDownloadingPdf}
+                  className="inline-flex items-center gap-1.5 bg-[#d8ff00] px-3 py-1.5 text-[10px] font-bold uppercase text-black transition hover:bg-[#e5ff4d] disabled:opacity-50"
+                >
+                  {isDownloadingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  {isDownloadingPdf ? "MEMBUAT PDF..." : "UNDUH PDF PERINGKAT ↗"}
+                </button>
+                <a
+                  href={`/api/leaderboard/pdf?${leaderboardPdfQuery}&preview=1`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 border border-[#2a2f35] bg-[#090b0d] px-2.5 py-1.5 text-[10px] font-bold uppercase text-zinc-200 transition hover:border-[#d8ff00] hover:text-[#d8ff00]"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  PREVIEW PDF
+                </a>
+              </div>
+            )}
           </div>
         </div>
+        {pdfError ? (
+          <div className="font-mono-tech mt-3 border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            [ERR] {pdfError}
+          </div>
+        ) : null}
       </div>
 
       {visibleEntries.length === 0 ? (
@@ -360,7 +432,15 @@ export function LeaderboardPanel({
                           ? `${entry.scanCountForHost}x audit • terbaru`
                           : "1x audit"}
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <a
+                          href={`/api/scans/${entry.report.id}/pdf`}
+                          className="font-mono-tech inline-flex items-center gap-1 border border-[#2a2f35] bg-[#090b0d] px-2.5 py-1.5 text-[10px] font-bold uppercase text-zinc-300 transition hover:border-[#d8ff00] hover:text-[#d8ff00]"
+                          title="Unduh laporan PDF website ini"
+                        >
+                          <Download className="h-3 w-3" />
+                          PDF
+                        </a>
                         <button
                           type="button"
                           onClick={() => onRescan(entry.report.finalUrl)}
@@ -475,17 +555,28 @@ export function LeaderboardPanel({
                         </span>
                       </td>
                       <td className="py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectReport(entry.report.id);
-                          }}
-                          className="inline-flex items-center gap-1 border border-[#2a2f35] bg-[#090b0d] px-2.5 py-1 text-[10px] font-bold uppercase text-[#d8ff00] hover:border-[#d8ff00]"
-                        >
-                          DETAIL
-                          <ArrowUpRight className="h-3 w-3" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <a
+                            href={`/api/scans/${entry.report.id}/pdf`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 border border-[#2a2f35] bg-[#090b0d] px-2.5 py-1 text-[10px] font-bold uppercase text-zinc-200 hover:border-[#d8ff00] hover:text-[#d8ff00]"
+                            title="Unduh laporan PDF domain ini"
+                          >
+                            <Download className="h-3 w-3" />
+                            PDF
+                          </a>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectReport(entry.report.id);
+                            }}
+                            className="inline-flex items-center gap-1 border border-[#2a2f35] bg-[#090b0d] px-2.5 py-1 text-[10px] font-bold uppercase text-[#d8ff00] hover:border-[#d8ff00]"
+                          >
+                            DETAIL
+                            <ArrowUpRight className="h-3 w-3" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

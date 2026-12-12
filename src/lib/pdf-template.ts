@@ -1,3 +1,6 @@
+import { renderPdfLogoImgHtml } from "@/lib/pdf-logo";
+import { PDF_BASE_CSS } from "@/lib/pdf-styles";
+import { explainScanFailure } from "@/lib/scan-failure-explainer";
 import { deriveClientSummaryFromReport } from "@/lib/site-classifier";
 import { formatArchitectureLabel } from "@/lib/tech-detector";
 import type { ButtonIssueType, InsightItem, ScanReport } from "@/types/scan";
@@ -41,10 +44,10 @@ function formatMs(ms: number | null | undefined): string {
   return `${ms} ms`;
 }
 
-function scoreColorHex(score: number): string {
-  if (score >= 80) return "#059669";
-  if (score >= 55) return "#d97706";
-  return "#e11d48";
+function scoreColorOnDarkHex(score: number): string {
+  if (score >= 80) return "#d8ff00";
+  if (score >= 55) return "#fbbf24";
+  return "#fb7185";
 }
 
 export function buildPdfFilename(report: ScanReport): string {
@@ -393,21 +396,24 @@ export function buildReportPdfHtml(
 
   const weightAuditHtml = report.weightAudit
     ? `
-    <div class="perf-grid" style="margin-bottom:10px;">
-      <div class="perf-cell"><div class="perf-lbl">Berat Halaman</div><div class="perf-val">${escapeHtml(
-        report.weightAudit.totalKb >= 1024
-          ? `${(report.weightAudit.totalKb / 1024).toFixed(2)} MB`
-          : `${report.weightAudit.totalKb.toLocaleString("id-ID")} KB`
-      )}</div></div>
-      <div class="perf-cell"><div class="perf-lbl">Level Beban</div><div class="perf-val" style="font-size:11px;">${escapeHtml(report.weightAudit.levelLabel)}</div></div>
-      <div class="perf-cell"><div class="perf-lbl">Foto / Gambar</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.imagesKb.toLocaleString("id-ID"))} KB</div></div>
-      <div class="perf-cell"><div class="perf-lbl">Script (JS)</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.scriptsKb.toLocaleString("id-ID"))} KB</div></div>
-      <div class="perf-cell"><div class="perf-lbl">CSS Styling</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.stylesKb.toLocaleString("id-ID"))} KB</div></div>
-      <div class="perf-cell"><div class="perf-lbl">Font</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.fontsKb.toLocaleString("id-ID"))} KB</div></div>
-      <div class="perf-cell"><div class="perf-lbl">HTML / Lainnya</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.otherKb.toLocaleString("id-ID"))} KB</div></div>
-      <div class="perf-cell"><div class="perf-lbl">Total File</div><div class="perf-val">${escapeHtml(report.weightAudit.totalRequests)} req</div></div>
+    <div class="avoid-break">
+      <h2>Berat Website &amp; Konsumsi Kuota</h2>
+      <div class="perf-grid" style="margin-bottom:10px;">
+        <div class="perf-cell"><div class="perf-lbl">Berat Halaman</div><div class="perf-val">${escapeHtml(
+          report.weightAudit.totalKb >= 1024
+            ? `${(report.weightAudit.totalKb / 1024).toFixed(2)} MB`
+            : `${report.weightAudit.totalKb.toLocaleString("id-ID")} KB`
+        )}</div></div>
+        <div class="perf-cell"><div class="perf-lbl">Level Beban</div><div class="perf-val" style="font-size:11px;">${escapeHtml(report.weightAudit.levelLabel)}</div></div>
+        <div class="perf-cell"><div class="perf-lbl">Foto / Gambar</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.imagesKb.toLocaleString("id-ID"))} KB</div></div>
+        <div class="perf-cell"><div class="perf-lbl">Script (JS)</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.scriptsKb.toLocaleString("id-ID"))} KB</div></div>
+        <div class="perf-cell"><div class="perf-lbl">CSS Styling</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.stylesKb.toLocaleString("id-ID"))} KB</div></div>
+        <div class="perf-cell"><div class="perf-lbl">Font</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.fontsKb.toLocaleString("id-ID"))} KB</div></div>
+        <div class="perf-cell"><div class="perf-lbl">HTML / Lainnya</div><div class="perf-val">${escapeHtml(report.weightAudit.breakdownKb.otherKb.toLocaleString("id-ID"))} KB</div></div>
+        <div class="perf-cell"><div class="perf-lbl">Total File</div><div class="perf-val">${escapeHtml(report.weightAudit.totalRequests)} req</div></div>
+      </div>
+      <p class="muted" style="margin-bottom:8px;">${escapeHtml(report.weightAudit.plainExplanation)}</p>
     </div>
-    <p class="muted" style="margin-bottom:8px;">${escapeHtml(report.weightAudit.plainExplanation)}</p>
     ${
       report.weightAudit.heaviestAssets.length > 0
         ? `
@@ -425,7 +431,7 @@ export function buildReportPdfHtml(
             .map(
               (a) => `
             <tr>
-              <td class="mono">${escapeHtml(a.url)}</td>
+              <td class="mono-cell">${escapeHtml(a.url)}</td>
               <td>${escapeHtml(a.resourceType)}</td>
               <td><strong>${escapeHtml(
                 a.sizeKb >= 1024 ? `${(a.sizeKb / 1024).toFixed(2)} MB` : `${a.sizeKb.toLocaleString("id-ID")} KB`
@@ -440,21 +446,24 @@ export function buildReportPdfHtml(
         : ""
     }
   `
-    : `<p class="muted">Rincian berat per kategori file belum tersedia untuk hasil scan versi ini.</p>`;
+    : `<div class="avoid-break"><h2>Berat Website &amp; Konsumsi Kuota</h2><p class="muted">Rincian berat per kategori file belum tersedia untuk hasil scan versi ini.</p></div>`;
 
   const securityAuditHtml = report.securityAudit
     ? `
-    <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <span class="badge ${
-        report.securityAudit.riskLevel === "high_risk"
-          ? "badge-critical"
-          : report.securityAudit.riskLevel === "medium_risk"
-            ? "badge-warning"
-            : "badge-good"
-      }">SKOR KEAMANAN: ${report.securityAudit.score}/100 • ${escapeHtml(report.securityAudit.riskLabel)}</span>
-      <span class="muted">HTTPS: <strong>${report.securityAudit.isHttps ? "Aktif" : "Tidak Aktif"}</strong> • Mixed Content: <strong>${report.securityAudit.mixedContentCount}</strong> • Header Hilang: <strong>${report.securityAudit.missingHeaders.length}</strong></span>
+    <div class="avoid-break">
+      <h2>Audit Kerentanan &amp; Keamanan Pasif</h2>
+      <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <span class="badge ${
+          report.securityAudit.riskLevel === "high_risk"
+            ? "badge-critical"
+            : report.securityAudit.riskLevel === "medium_risk"
+              ? "badge-warning"
+              : "badge-good"
+        }">SKOR KEAMANAN: ${report.securityAudit.score}/100 • ${escapeHtml(report.securityAudit.riskLabel)}</span>
+        <span class="muted">HTTPS: <strong>${report.securityAudit.isHttps ? "Aktif" : "Tidak Aktif"}</strong> • Mixed Content: <strong>${report.securityAudit.mixedContentCount}</strong> • Header Hilang: <strong>${report.securityAudit.missingHeaders.length}</strong></span>
+      </div>
+      <p class="muted" style="margin-bottom:8px;">${escapeHtml(report.securityAudit.plainExplanation)}</p>
     </div>
-    <p class="muted" style="margin-bottom:8px;">${escapeHtml(report.securityAudit.plainExplanation)}</p>
     ${
       report.securityAudit.findings.length > 0
         ? `
@@ -502,7 +511,137 @@ export function buildReportPdfHtml(
         : ""
     }
   `
-    : `<p class="muted">Audit keamanan pasif belum tersedia untuk hasil scan versi ini.</p>`;
+    : `<div class="avoid-break"><h2>Audit Kerentanan &amp; Keamanan Pasif</h2><p class="muted">Audit keamanan pasif belum tersedia untuk hasil scan versi ini.</p></div>`;
+
+  const failureDetails =
+    report.status === "failed" ? explainScanFailure(report.error, report.url) : null;
+
+  const headerHtml = `
+  <header class="header-banner">
+    <div class="header-brand-row">
+      ${renderPdfLogoImgHtml()}
+      <div style="min-width:0;">
+        <div class="brand">WEBSCOPE ANALYZER // WEBSITE AUDIT REPORT</div>
+        <h1>${escapeHtml(report.finalUrl || report.url)}</h1>
+        <div class="meta-line">
+          Waktu Audit: ${escapeHtml(scannedAt)} &nbsp;•&nbsp;
+          HTTP Status: ${escapeHtml(report.httpStatus ?? (report.status === "failed" ? "UNREACHABLE" : "-"))} &nbsp;•&nbsp;
+          Durasi Scan: ${escapeHtml(formatMs(report.durationMs))}
+        </div>
+      </div>
+    </div>
+    <div class="scores">
+      <div class="score-card">
+        <div class="score-num" style="color:${
+          report.status === "failed"
+            ? "#fb7185"
+            : report.status === "blocked"
+              ? "#fbbf24"
+              : scoreColorOnDarkHex(healthScore)
+        }">${report.status === "failed" ? "DOWN" : report.status === "blocked" ? "N/A" : healthScore}</div>
+        <div class="score-lbl">Health</div>
+      </div>
+      <div class="score-card">
+        <div class="score-num" style="color:${
+          report.status === "failed"
+            ? "#fb7185"
+            : report.status === "blocked"
+              ? "#fbbf24"
+              : scoreColorOnDarkHex(perfScore)
+        }">${report.status === "failed" ? "ERR" : report.status === "blocked" ? "N/A" : perfScore}</div>
+        <div class="score-lbl">Speed</div>
+      </div>
+    </div>
+  </header>`;
+
+  if (report.status === "failed" && failureDetails) {
+    return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>WebScope Report - ${escapeHtml(report.hostname)}</title>
+  <style>
+    ${PDF_BASE_CSS}
+    .alert-danger-box {
+      border: 1px solid #fecdd3;
+      border-left: 4px solid #be123c;
+      background: #fff1f2;
+      border-radius: 4px;
+      padding: 12px 14px;
+    }
+    .tech-log {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-family: "Cascadia Mono", "Consolas", monospace;
+      font-size: 9px;
+      color: #334155;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  ${headerHtml}
+
+  <section class="section avoid-break">
+    <h2>01 // Status Akses Website: Tidak Dapat Dijangkau</h2>
+    <div class="alert-danger-box">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+        <span class="badge badge-critical">${escapeHtml(failureDetails.categoryLabel)}</span>
+        <strong style="font-size:12px;color:#881337;">${escapeHtml(failureDetails.headline)}</strong>
+      </div>
+      <p style="margin:4px 0 6px 0;color:#0f172a;">${escapeHtml(failureDetails.plainExplanation)}</p>
+      <p style="margin:0;color:#9f1239;"><strong>Dampak Terhadap Layanan:</strong> ${escapeHtml(failureDetails.impactPlain)}</p>
+    </div>
+  </section>
+
+  <section class="section avoid-break">
+    <h2>02 // Langkah Penanganan yang Disarankan Untuk Tim IT / Hosting</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:10%">No</th>
+          <th>Tindakan Perbaikan Prioritas</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${failureDetails.recommendations
+          .map(
+            (rec, idx) => `
+          <tr>
+            <td class="mono"><strong>${String(idx + 1).padStart(2, "0")}</strong></td>
+            <td>${escapeHtml(rec)}</td>
+          </tr>
+        `
+          )
+          .join("")}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section avoid-break">
+    <h2>03 // Log Teknis Pemeriksaan</h2>
+    <div class="tech-log">${escapeHtml(failureDetails.cleanTechnicalError)}</div>
+  </section>
+</body>
+</html>`;
+  }
+
+  const compromiseBannerHtml = report.securityAudit?.compromiseIndicators?.detected
+    ? `
+    <section class="section avoid-break">
+      <div class="insight-item" style="border-color:#fda4af;border-left:4px solid #be123c;background:#fff1f2;">
+        <div class="insight-top">
+          <span class="badge badge-critical">DARURAT KEAMANAN</span>
+          <strong style="color:#881337;">${escapeHtml(report.securityAudit.compromiseIndicators.category)}</strong>
+        </div>
+        <p class="insight-desc" style="color:#0f172a;">${escapeHtml(report.securityAudit.compromiseIndicators.summaryPlain)}</p>
+        <p class="insight-rec" style="color:#9f1239;"><strong>Indikator Terdeteksi:</strong> ${escapeHtml(report.securityAudit.compromiseIndicators.evidence.join(" • "))}</p>
+      </div>
+    </section>
+  `
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -510,148 +649,15 @@ export function buildReportPdfHtml(
   <meta charset="UTF-8" />
   <title>WebScope Report - ${escapeHtml(report.hostname)}</title>
   <style>
-    @page {
-      size: A4;
-      margin: 16mm 14mm 18mm 14mm;
-    }
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-      font-size: 11px;
-      line-height: 1.48;
-      color: #0f172a;
-      background: #ffffff;
-    }
-    .header-banner {
-      border: 1px solid #cbd5e1;
-      border-top: 4px solid #0284c7;
-      border-radius: 10px;
-      padding: 16px 18px;
-      background: #f8fafc;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-    }
-    .brand {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #0284c7;
-    }
-    h1 {
-      margin: 4px 0 4px 0;
-      font-size: 18px;
-      line-height: 1.25;
-      color: #0f172a;
-      word-break: break-all;
-    }
-    .meta-line {
-      font-size: 10px;
-      color: #475569;
-    }
-    .scores {
-      display: flex;
-      gap: 10px;
-      flex-shrink: 0;
-    }
-    .score-card {
-      width: 74px;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background: #ffffff;
-      padding: 8px 6px;
-      text-align: center;
-    }
-    .score-num {
-      font-size: 22px;
-      font-weight: 800;
-      line-height: 1.1;
-    }
-    .score-lbl {
-      margin-top: 2px;
-      font-size: 9px;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: #64748b;
-    }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-      margin-top: 12px;
-    }
-    .kpi-card {
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 10px 12px;
-      background: #ffffff;
-    }
-    .kpi-title {
-      font-size: 9.5px;
-      text-transform: uppercase;
-      font-weight: 700;
-      color: #64748b;
-    }
-    .kpi-val {
-      margin-top: 4px;
-      font-size: 15px;
-      font-weight: 800;
-      color: #0f172a;
-    }
-    .kpi-sub {
-      margin-top: 2px;
-      font-size: 9.5px;
-      color: #64748b;
-    }
-    .section {
-      margin-top: 16px;
-    }
-    .avoid-break {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    h2 {
-      margin: 0 0 8px 0;
-      padding-bottom: 4px;
-      border-bottom: 1.5px solid #e2e8f0;
-      font-size: 13px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }
-    .badge-wp { background: #e0e7ff; color: #3730a3; }
-    .badge-critical { background: #ffe4e6; color: #be123c; }
-    .badge-warning { background: #fef3c7; color: #b45309; }
-    .badge-good { background: #d1fae5; color: #047857; }
-    .badge-info { background: #e0f2fe; color: #0369a1; }
-    .chip {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      font-size: 9.5px;
-      color: #334155;
-      margin: 1px 2px 1px 0;
-    }
+    ${PDF_BASE_CSS}
     .wp-box {
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      border-radius: 4px;
       padding: 10px 12px;
       margin-bottom: 10px;
       background: #f8fafc;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .wp-header {
       display: flex;
@@ -667,76 +673,42 @@ export function buildReportPdfHtml(
     .signal-list {
       margin: 6px 0 0 16px;
       padding: 0;
-      font-size: 10px;
-      color: #475569;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 6px;
-      font-size: 10px;
-    }
-    th, td {
-      border: 1px solid #e2e8f0;
-      padding: 6px 8px;
-      text-align: left;
-      vertical-align: top;
-    }
-    th {
-      background: #f1f5f9;
-      font-weight: 700;
-      color: #334155;
       font-size: 9.5px;
-      text-transform: uppercase;
-    }
-    tr {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    .mono-tag {
-      display: inline-block;
-      font-family: Consolas, monospace;
-      font-size: 9px;
-      background: #e2e8f0;
-      padding: 1px 4px;
-      border-radius: 3px;
-      margin-right: 4px;
-    }
-    .mono-cell {
-      font-family: Consolas, monospace;
-      font-size: 9px;
-      word-break: break-all;
-      color: #334155;
+      color: #475569;
     }
     .insight-item {
       border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 9px 11px;
-      margin-bottom: 7px;
+      border-radius: 4px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
       background: #ffffff;
       break-inside: avoid;
+      page-break-inside: avoid;
     }
     .insight-top {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 11px;
+      font-size: 10.5px;
     }
     .insight-desc {
       margin: 4px 0 2px 0;
-      font-size: 10px;
+      font-size: 9.5px;
       color: #334155;
     }
     .insight-rec {
       margin: 0;
-      font-size: 10px;
-      color: #0369a1;
+      font-size: 9.5px;
+      color: #0f172a;
     }
     .profile-box {
-      border: 1px solid #bae6fd;
-      background: #f0f9ff;
-      border-radius: 8px;
-      padding: 11px 13px;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #0f172a;
+      background: #f8fafc;
+      border-radius: 4px;
+      padding: 11px 14px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .profile-top {
       display: flex;
@@ -747,7 +719,7 @@ export function buildReportPdfHtml(
     }
     .profile-summary {
       margin: 6px 0 0 0;
-      font-size: 11px;
+      font-size: 10.5px;
       color: #0f172a;
       line-height: 1.5;
     }
@@ -755,58 +727,71 @@ export function buildReportPdfHtml(
       margin-top: 7px;
     }
     .ai-box {
-      border: 1px solid #ddd6fe;
-      background: #f5f3ff;
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 10.5px;
-      color: #1e1b4b;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #4f46e5;
+      background: #f8fafc;
+      border-radius: 4px;
+      padding: 10px 13px;
+      font-size: 10px;
+      color: #0f172a;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .perf-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       gap: 8px;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .perf-cell {
+      width: calc(25% - 6px);
       border: 1px solid #e2e8f0;
-      border-radius: 6px;
-      padding: 7px 9px;
+      border-radius: 4px;
+      padding: 8px 10px;
       background: #f8fafc;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .perf-lbl {
-      font-size: 9px;
+      font-family: "Cascadia Mono", "Consolas", monospace;
+      font-size: 8px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
       color: #64748b;
     }
     .perf-val {
-      margin-top: 2px;
-      font-size: 12.5px;
+      margin-top: 3px;
+      font-size: 12px;
       font-weight: 700;
       color: #0f172a;
     }
     .screenshot-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       gap: 10px;
+      align-items: flex-start;
     }
     .screenshot-card {
+      width: calc(50% - 5px);
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      border-radius: 4px;
       padding: 8px;
       background: #f8fafc;
       break-inside: avoid;
       page-break-inside: avoid;
     }
     .screenshot-card-wide {
-      grid-column: 1 / -1;
+      width: 100%;
     }
     .screenshot-cap {
-      font-size: 9.5px;
+      font-size: 9px;
       margin-bottom: 6px;
       color: #0f172a;
     }
     .screenshot-frame {
       border: 1px solid #cbd5e1;
-      border-radius: 6px;
+      border-radius: 3px;
       overflow: hidden;
       background: #0f172a;
     }
@@ -822,8 +807,6 @@ export function buildReportPdfHtml(
       object-fit: contain;
       background: #0f172a;
     }
-    .muted { color: #64748b; }
-    .ok-text { color: #047857; font-weight: 600; font-size: 10.5px; }
     .error-list {
       margin: 4px 0 0 16px;
       padding: 0;
@@ -832,27 +815,9 @@ export function buildReportPdfHtml(
   </style>
 </head>
 <body>
-  <header class="header-banner">
-    <div>
-      <div class="brand">WebScope Analyzer • Website Audit Report</div>
-      <h1>${escapeHtml(report.finalUrl)}</h1>
-      <div class="meta-line">
-        Waktu Audit: ${escapeHtml(scannedAt)} •
-        HTTP Status: ${escapeHtml(report.httpStatus ?? "-")} •
-        Durasi Scan: ${escapeHtml(formatMs(report.durationMs))}
-      </div>
-    </div>
-    <div class="scores">
-      <div class="score-card">
-        <div class="score-num" style="color:${report.status === "blocked" ? "#d97706" : scoreColorHex(healthScore)}">${report.status === "blocked" ? "N/A" : healthScore}</div>
-        <div class="score-lbl">Health</div>
-      </div>
-      <div class="score-card">
-        <div class="score-num" style="color:${report.status === "blocked" ? "#d97706" : scoreColorHex(perfScore)}">${report.status === "blocked" ? "N/A" : perfScore}</div>
-        <div class="score-lbl">Speed</div>
-      </div>
-    </div>
-  </header>
+  ${headerHtml}
+
+  ${compromiseBannerHtml}
 
   ${
     report.status === "blocked" && report.blockedByChallenge
@@ -947,12 +912,10 @@ export function buildReportPdfHtml(
   </section>
 
   <section class="section">
-    <h2>Berat Website &amp; Konsumsi Kuota</h2>
     ${weightAuditHtml}
   </section>
 
   <section class="section">
-    <h2>Audit Kerentanan &amp; Keamanan Pasif</h2>
     ${securityAuditHtml}
   </section>
 

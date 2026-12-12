@@ -18,6 +18,10 @@ export const metadata: Metadata = {
   title: "WEBSCOPE ANALYZER // Tech Stack, Speed & Button Audit",
   description:
     "Screening otomatis WordPress vs Pure Coding, metrik loading time, audit tombol interaktif, dan screening jaringan brand.",
+  icons: {
+    icon: "/webscope-logo.jpeg",
+    apple: "/webscope-logo.jpeg",
+  },
 };
 
 export default function RootLayout({

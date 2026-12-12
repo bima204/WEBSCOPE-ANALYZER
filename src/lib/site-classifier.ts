@@ -357,18 +357,27 @@ export function buildClientFriendlySummary(params: {
     consoleErrorsCount,
   } = params;
 
-  const healthLevel: ClientFriendlySummary["healthLevel"] =
-    healthScore >= 80 ? "healthy" : healthScore >= 55 ? "warning" : "danger";
+  const isCompromised = Boolean(securityAudit?.compromiseIndicators?.detected);
 
-  const healthHeadline =
-    healthLevel === "danger"
+  const healthLevel: ClientFriendlySummary["healthLevel"] = isCompromised
+    ? "danger"
+    : healthScore >= 80
+      ? "healthy"
+      : healthScore >= 55
+        ? "warning"
+        : "danger";
+
+  const healthHeadline = isCompromised
+    ? "DARURAT KEAMANAN / TERINDIKASI DISUSUPI"
+    : healthLevel === "danger"
       ? "BAHAYA / PERLU PERBAIKAN SEGERA"
       : healthLevel === "warning"
         ? "CUKUP BAIK, MASIH ADA KENDALA"
         : "SEHAT & LAYAK DIGUNAKAN";
 
-  const healthRiskDescription =
-    healthLevel === "danger"
+  const healthRiskDescription = isCompromised
+    ? `${securityAudit?.compromiseIndicators?.summaryPlain ?? "Terdeteksi indikasi konten berbahaya/peretasan pada halaman."} Segera lakukan pembersihan bersama tim IT agar reputasi organisasi tidak terdampak.`
+    : healthLevel === "danger"
       ? `Skor kesehatan website masih rendah (${healthScore}/100). Jika dibiarkan, pengunjung atau calon donatur berisiko langsung menutup halaman karena terlalu lama terbuka, gagal menekan tombol penting, dan kepercayaan terhadap layanan online menurun.`
       : healthLevel === "warning"
         ? `Skor kesehatan berada di tingkat menengah (${healthScore}/100). Website sudah bisa dibuka, tetapi masih ada hambatan kecepatan atau kendala tombol/tautan yang dapat mengganggu kenyamanan pengunjung terutama dari HP.`
@@ -422,6 +431,15 @@ export function buildClientFriendlySummary(params: {
 
   const topProblemsPlain: string[] = [];
   const nextStepsPlain: string[] = [];
+
+  if (isCompromised && securityAudit?.compromiseIndicators) {
+    topProblemsPlain.push(
+      `${securityAudit.compromiseIndicators.category}: ${securityAudit.compromiseIndicators.evidence.join(", ")}.`
+    );
+    nextStepsPlain.push(
+      "Segera hubungi tim IT/hosting untuk mengganti seluruh kata sandi, membersihkan file terinfeksi/injeksi spam, dan memulihkan website dari backup bersih."
+    );
+  }
 
   if (performance?.partialLoadTimedOut) {
     topProblemsPlain.push(
